@@ -27,11 +27,22 @@ import { aesEcbDecrypt, buildSignature, randomPrintable, randomUuid, rsaEncryptP
 import { CookieJar, setCookiesOf } from "./http.ts"
 import { LoginRefusedError, UpstreamError, isRecord, toNumber, toTrimmedString, type JsonRecord } from "./util.ts"
 
+/** 上游的时间串（"2026-12-25 09:30:23"）按北京时间（+08:00）解析成毫秒；解析不了给 0。 */
+function parseBeijingDate(text: string): number {
+  const m = text.match(/^(\d{4})-(\d{2})-(\d{2})[ T](\d{2}):(\d{2})(?::(\d{2}))?/)
+  if (!m) return 0
+  const iso = `${m[1]}-${m[2]}-${m[3]}T${m[4]}:${m[5]}:${m[6] ?? "00"}+08:00`
+  const ms = Date.parse(iso)
+  return Number.isFinite(ms) ? ms : 0
+}
+
 export interface EaiTokenUsage {
   totalTokens: number
   usedTokens: number
   expTokens: number
   remainTokens: number
+  /** 最早到期的一笔未过期额度的到期时间（ISO，来自 usage/detailList 的 expireDate）；读不到则缺省。 */
+  runsOutAt?: string
 }
 
 export interface EaiTokenTask {
@@ -421,7 +432,33 @@ export class EaiChatClient {
       data.remainTokens === undefined || data.remainTokens === null
         ? Math.max(0, totalTokens - usedTokens - expTokens)
         : toNumber(data.remainTokens)
-    return { totalTokens, usedTokens, expTokens, remainTokens }
+    // 到期时间在明细里：summry 只有汇总，不说到期。明细读不到不影响汇总。
+    const runsOutAt = await this.getTokenExpireAt().catch(() => undefined)
+    return { totalTokens, usedTokens, expTokens, remainTokens, ...(runsOutAt ? { runsOutAt } : {}) }
+  }
+
+  /**
+   * 最早到期的一笔未过期额度的时间（ISO）。读 `usage/detailList`（赠送/发放明细，
+   * combineOperationType=1 为收入），取 expireDate 晚于现在的最近一笔。
+   * 每条明细带 effectiveDate/expireDate（北京时间，无时区）；签到赠送是发放后 1 个月。
+   */
+  async getTokenExpireAt(): Promise<string | undefined> {
+    const json = await this.api(
+      "/ai/portal/wenc/v2/platform/cp/usage/detailList",
+      { params: { combineOperationType: 1, pageIndex: 1, pageSize: 100 } },
+    )
+    if (Number(json.resultCode) !== 0) return undefined
+    const data = isRecord(json.data) ? json.data : {}
+    const items = arrayOf(data.items).filter(isRecord)
+    const now = Date.now()
+    let soonest = Infinity
+    for (const item of items) {
+      const exp = toTrimmedString(item.expireDate)
+      if (!exp) continue
+      const ms = parseBeijingDate(exp)
+      if (ms > now && ms < soonest) soonest = ms
+    }
+    return Number.isFinite(soonest) ? new Date(soonest).toISOString() : undefined
   }
 
   /** Token 任务列表（displayTypes 过滤出签到/领取类任务）。 */

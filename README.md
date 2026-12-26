@@ -8,7 +8,7 @@
 - **登录**：账号 + 密码（IAM → CAS → ticketAuthorize 链路），API Key 可选。
 - **自动续登**：JWT 到期前 6 小时自动重走登录链路；网页会话中途失效时自动重登并重试一次。
 - **每日签到**：通过 magpie 自带的签到调度（每个北京日一次），领取 `taskDefId=3001` 的「每日签到」Token 奖励；若「连续7天签到」任务（`taskDefId=3002`）已满足条件且尚未领取，会在同一次签到中自动领取。
-- **用量显示**：读取 Token 中心的 `platform/cp/usage/summry`，在账号额度卡片 / `magpie quota` / `GET /v1/magpie/quotas` 中显示已用、剩余、已过期额度。
+- **用量显示**：读取 Token 中心的 `platform/cp/usage/summry`，在账号额度卡片 / `magpie quota` / `GET /v1/magpie/quotas` 中显示已用、剩余、已过期额度；到期时间读 `platform/cp/usage/detailList`（赠送明细的 `expireDate`，取最早一笔未过期的时间，按北京时间解析）作为窗口的 `runsOutAt`，`expiring` 路由才能按到期排序。
 
 ## 登录交互
 

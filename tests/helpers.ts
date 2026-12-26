@@ -16,6 +16,8 @@ export interface FakeState {
   /** portal 接口是否认当前 JWT（false → 401）。 */
   jwtValid: boolean
   usage: { totalTokens: number; usedTokens: number; expTokens: number; remainTokens: number }
+  /** 额度明细（/platform/cp/usage/detailList），带 expireDate；空表示没有明细。 */
+  tokenDetails: Array<Record<string, unknown>>
   /** 上游模型清单（/platform/cp/models）。 */
   models: Array<Record<string, unknown>>
   /** /platform/cp/models 的 resultCode（非 0 模拟失败）。 */
@@ -47,6 +49,7 @@ export function makeFakeUpstream() {
     iamCode: 0,
     jwtValid: true,
     usage: { totalTokens: 800_000, usedTokens: 1_000, expTokens: 0, remainTokens: 799_000 },
+    tokenDetails: [],
     models: [
       { id: 12, title: "DeepSeek-V4.1-Flash-1017", model: "deepseek-v4.1-flash", api: "openai-completions,anthropic-messages" },
       { id: 11, title: "GLM-5.3-Flash", model: "glm-5.3-flash", api: "openai-completions,anthropic-messages" },
@@ -139,6 +142,9 @@ export function makeFakeUpstream() {
       }
       if (url.endsWith("/platform/cp/usage/summry")) {
         return json({ resultCode: 0, data: state.usage })
+      }
+      if (url.includes("/platform/cp/usage/detailList")) {
+        return json({ resultCode: 0, data: { total: state.tokenDetails.length, items: state.tokenDetails } })
       }
       if (url.includes("/userPoints/getTaskList")) {
         return json({ resultCode: 0, data: { code: 0, data: state.tasks } })

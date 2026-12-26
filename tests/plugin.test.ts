@@ -162,6 +162,28 @@ test("usage：读出 Token 中心用量窗口", async () => {
   })
 })
 
+test("usage：额度明细给出最早到期时间（runsOutAt）", async () => {
+  await withFake(async (fake) => {
+    const future1 = new Date(Date.now() + 20 * 86400_000)
+    const future2 = new Date(Date.now() + 30 * 86400_000)
+    const bj = (d: Date) => new Date(d.getTime() + 8 * 3600_000).toISOString().slice(0, 19).replace("T", " ")
+    const f1 = bj(future1)
+    const f2 = bj(future2)
+    fake.state.usage = { totalTokens: 600_000, usedTokens: 0, expTokens: 0, remainTokens: 600_000 }
+    fake.state.tokenDetails = [
+      { expireDate: f2, amount: 200_000, actionDesc: "每日签到活动赠送" },
+      { expireDate: f1, amount: 200_000, actionDesc: "每日签到活动赠送" },
+    ]
+    const { hooks } = await makePlugin()
+    const auth = await signInAs(hooks)
+    const usage = (await hooks.auth.usage(async () => auth)) as {
+      windows: Array<{ runsOutAt?: string }>
+    }
+    // 最早到期的那笔（f1）按北京时间解析成 ISO
+    assert.equal(usage.windows[0].runsOutAt, new Date(`${f1.replace(" ", "T")}+08:00`).toISOString())
+  })
+})
+
 test("usage：会话失效时自动重登后成功", async () => {
   await withFake(async (fake) => {
     const { hooks } = await makePlugin()
